@@ -1,5 +1,6 @@
 package com.agrovalleconnect.agrovalle_connect.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -22,11 +23,19 @@ class EstadoControllerIntegrationTest {
     private MockMvc mockMvc;
 
     @Test
+    void consultarEstado_conCommitRender_devuelveCommit() {
+        EstadoController controller = new EstadoController("abc123");
+
+        assertThat(controller.consultar().getBody().commit()).isEqualTo("abc123");
+    }
+
+    @Test
     void consultarEstado_sinToken_responde200ConEstadoUp() throws Exception {
         mockMvc.perform(get(URL_ESTADO))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("UP"))
-                .andExpect(jsonPath("$.servicio").value("agrovalle-connect"));
+                .andExpect(jsonPath("$.servicio").value("agrovalle-connect"))
+                .andExpect(jsonPath("$.commit").value(""));
     }
 
     @Test
