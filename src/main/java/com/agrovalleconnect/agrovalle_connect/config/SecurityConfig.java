@@ -31,6 +31,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/estado").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/fincas").hasRole("AGRICULTOR")
                         .requestMatchers(HttpMethod.POST, "/api/v1/productos").hasRole("AGRICULTOR")
                         .requestMatchers(HttpMethod.POST, "/api/v1/contacto/mensaje").hasRole("COMPRADOR")
