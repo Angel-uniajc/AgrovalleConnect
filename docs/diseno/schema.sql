@@ -229,17 +229,16 @@ CREATE TABLE pago (
 
 -- Migración de una base existente (T02-HU07)
 -- La tabla pago nunca se creó (estaba en [DISEÑO] y no tenía entidad), así que
--- no hay datos que convertir. Con SPRING_JPA_HIBERNATE_DDL_AUTO=update, Hibernate
--- la crea sin tocar las demás tablas; en producción (validate/none) se aplica a mano:
+-- no hay datos que convertir. La crea la migración Flyway
+-- src/main/resources/db/migration/V2__crear_tabla_pago.sql al arrancar la
+-- aplicación (también en bases existentes: baseline-on-migrate las marca en V1
+-- y luego aplica V2). Hibernate solo valida el resultado (ddl-auto=validate).
 --
---   CREATE TABLE IF NOT EXISTS pago ( ...mismas columnas y restricciones... );
---
--- Si alguna base de pruebas ya tuviera la versión anterior de la propuesta
--- (estado APROBADO/RECHAZADO y fecha_pago NOT NULL), se reemplaza porque no
--- puede contener pagos reales:
+-- Si alguna base de pruebas ya tuviera una tabla pago creada a mano con la
+-- versión anterior de la propuesta (estado APROBADO/RECHAZADO y fecha_pago
+-- NOT NULL), V2 fallará; se borra antes porque no puede contener pagos reales:
 --
 --   DROP TABLE IF EXISTS pago;
---   CREATE TABLE pago ( ...definición anterior... );
 --
 -- Comprobación: SELECT COUNT(*) FROM pedido; debe dar lo mismo antes y después.
 
