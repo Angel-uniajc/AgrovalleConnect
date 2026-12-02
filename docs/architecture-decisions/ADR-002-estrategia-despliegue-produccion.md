@@ -1,6 +1,6 @@
 # ADR-002 · Estrategia de despliegue a producción
 
-**Estado:** propuesto. Depende de que el despliegue a staging del [ADR-001](ADR-001-despliegue-staging-paas.md) esté en servicio.
+**Estado:** reemplazado por [ADR-001](ADR-001-despliegue-staging-paas.md) para TEC-S5. Se conserva como registro de las opciones evaluadas; ya no define el disparador de producción.
 
 **Fecha:** 26 de noviembre de 2026.
 

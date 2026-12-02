@@ -25,7 +25,7 @@ Usar el servicio Docker de Render agrovalle-connect, conectado a main, y Postgre
 2. Guardar el Deploy Hook como secreto **RENDER_DEPLOY_HOOK_URL** del repositorio en Settings → Secrets and variables → Actions. Su valor no se publica en archivos, comentarios ni registros.
 3. [CD Production](../../.github/workflows/cd.yml) escucha la finalización de CI Pipeline. Solo ejecuta el job tras éxito de un **push a main del mismo repositorio**. No despliega ejecuciones fallidas, canceladas ni de PR.
 4. Solicitar el despliegue por POST al hook con el parámetro ref del SHA verificado. Descartar el cuerpo y los errores de curl para evitar revelar la URL. Solo aceptar HTTP 200 o 202. [Documentación de Render](https://render.com/docs/deploy-hooks).
-5. Consultar GET /api/v1/estado sin token hasta obtener HTTP 200, con 30 intentos y 20 segundos entre fallos. Cada petición tiene límites de conexión y duración. Si nunca responde 200, el job falla. Límite total del job: 20 minutos.
+5. Consultar GET /api/v1/estado sin token hasta obtener HTTP 200 **y** el campo `commit` igual al SHA verificado, con 40 intentos y 20 segundos entre fallos. Cada petición tiene límites de conexión y duración. Si el commit nuevo nunca aparece, el job falla. Límite total del job: 20 minutos. Render proporciona `RENDER_GIT_COMMIT` en tiempo de ejecución.
 6. Serializar las ejecuciones con un grupo de concurrencia sin cancelar despliegues en curso.
 
 ```mermaid
@@ -47,7 +47,7 @@ JWT_SECRET es obligatorio en el perfil de producción y debe ser propio del ento
 ## Consecuencias y comprobación
 
 - El CD depende del CI y solicita el mismo commit verificado. No hace checkout ni ejecuta código de PR con acceso al secreto.
-- La aceptación del hook no confirma que terminó el despliegue. El endpoint comprueba vivacidad, no PostgreSQL ni la versión desplegada. Una versión anterior puede responder 200 mientras se construye la nueva. En [T09-TEC](https://github.com/Angel-uniajc/AgrovalleConnect/issues/254), verificar además que Render muestra Live con el SHA esperado y guardar evidencia del arranque y de Flyway.
+- La aceptación del hook no confirma que terminó el despliegue. El endpoint devuelve el commit de la instancia activa; el CD solo aprueba cuando coincide con el SHA esperado. No comprueba PostgreSQL por sí solo. En [T09-TEC](https://github.com/Angel-uniajc/AgrovalleConnect/issues/254), comprobar además que Render muestra Live y guardar evidencia del arranque y de Flyway.
 - Los reintentos permiten esperar la reactivación del servicio gratuito, pero tienen un plazo finito.
 - workflow_run requiere que el workflow esté en la rama predeterminada (main). El PR hacia develop no acredita un despliegue real: el primer CD se verifica durante la release T09-TEC.
 - Antes de cerrar T08, confirmar la presencia del secreto sin mostrar su valor, CI verde y revisión de Sebastián. Registrar el primer CD y el HTTP 200 al publicar la release.
