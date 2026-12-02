@@ -1,40 +1,55 @@
-# ADR-001 · Despliegue de staging en un PaaS
+# ADR-001 · Despliegue continuo a producción en Render
 
-**Estado:** propuesto para revisión en [T16-DIS](https://github.com/Angel-uniajc/AgrovalleConnect/issues/186).
-
-**Fecha** 20 de noviembre de 2026.
-
-**Decisores propuestos** Equipo AgroValle Connect. Propuesta de Ángel Castillo, con revisión asignada a Taborda en T16-DIS. La aprobación está pendiente.
+**Estado:** implementación propuesta en [T08-TEC](https://github.com/Angel-uniajc/AgrovalleConnect/issues/253), pendiente de revisión y ejecución desde main.
+**Fecha original:** 20 de noviembre de 2026. **Actualización:** 2 de diciembre de 2026.
+**Decisores:** equipo AgroValle Connect. Responsable: Ángel Castillo. Revisor asignado: Sebastián Martínez.
 
 ## Contexto
 
-El equipo necesita probar el backend integrado en un entorno compartido con Java 25 y una base PostgreSQL independiente. Los diseños de [T04-DIS](https://github.com/Angel-uniajc/AgrovalleConnect/issues/77) y [T09-DIS](https://github.com/Angel-uniajc/AgrovalleConnect/issues/110) aportan la topología de aplicación y base de datos y un ejemplo de contenedor Java 25.
+La propuesta original de staging evoluciona al despliegue de producción acordado en [TEC-S5](https://github.com/Angel-uniajc/AgrovalleConnect/issues/248). Se conserva el nombre del archivo para mantener sus enlaces. Staging sigue siendo un entorno separado pendiente.
 
-**Verificado en `develop` (`f4d61d0`).** El proyecto compila para Java 25. GitHub Actions ejecuta `./mvnw -B clean verify` en los PR y al subir cambios a `main`. El workflow termina tras la verificación. El Dockerfile figura como ejemplo en la documentación. La existencia del servicio remoto, sus secretos y una conexión efectiva a staging queda pendiente de verificación. [POM](../../pom.xml) · [Workflow](../../.github/workflows/ci.yml) · [Dockerfile de referencia](../diseno/diagrama_de_despliegue.md)
+develop ya incluye el [Dockerfile](../../Dockerfile) con Java 25, el [perfil prod](../../src/main/resources/application-prod.yml), Flyway y el endpoint de estado. El [CI](../../.github/workflows/ci.yml) verifica estilo, pruebas y cobertura mínima del 60 % en PR y push a main.
 
 ## Opciones consideradas
 
-| Opción | Consecuencia para el equipo |
+| Opción | Consecuencia |
 |---|---|
-| Render con Docker y PostgreSQL administrado | El equipo fija Java 25 en la imagen y el PaaS construye y ejecuta el servicio desde un commit identificable. |
-| Máquina virtual con Docker y PostgreSQL separado | Conserva el control del servidor y exige administrar actualizaciones del sistema, certificados y reinicios. |
+| Render con Docker y PostgreSQL administrado en Neon | Conserva Java 25 y reduce la administración de infraestructura. |
+| Máquina virtual con Docker | Requiere administrar actualizaciones, certificados y operación del servidor. |
 
-## Decisión propuesta
+## Decisión
 
-Usar un servicio web Docker en Render vinculado a `develop` y una base PostgreSQL de pruebas llamada `agrovalle_staging`. El equipo puede reutilizar el diseño del contenedor y delegar la operación del servidor. [Docker en Render](https://render.com/docs/docker)
+Usar el servicio Docker de Render agrovalle-connect, conectado a main, y PostgreSQL en Neon (agrovalle_prod). URL pública: https://agrovalle-connect-pjww.onrender.com.
 
-1. Incorporar un Dockerfile que compile con JDK 25 y ejecute el JAR con JRE 25. Configurar el servicio para que el despliegue lo inicie GitHub Actions y desactivar el despliegue automático por cada push en Render.
-2. Ampliar el workflow para verificar cada push a `develop`. Solo tras el éxito de Maven Verify en esa rama, invocar por HTTPS el hook almacenado como `STAGING_DEPLOY_HOOK_URL`, con el SHA verificado en el parámetro `ref`. Así se despliega el mismo commit aunque llegue otro cambio durante la compilación. [Deploy hooks de Render](https://render.com/docs/deploy-hooks)
-3. Preparar el esquema en la base destinada al ejercicio. Configurar en Render `SPRING_DATASOURCE_URL` con la URL JDBC de staging y SSL, además de `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` y un `JWT_SECRET` propio del entorno. El hook únicamente inicia el despliegue y la aplicación lee sus variables desde Render. [Esquema de referencia](../diseno/schema.sql) · [Configuración de Spring](../../src/main/resources/application.properties)
+1. Mantener **Auto-Deploy desactivado** en Render, según [T07-TEC](https://github.com/Angel-uniajc/AgrovalleConnect/issues/252).
+2. Guardar el Deploy Hook como secreto **RENDER_DEPLOY_HOOK_URL** del repositorio en Settings → Secrets and variables → Actions. Su valor no se publica en archivos, comentarios ni registros.
+3. [CD Production](../../.github/workflows/cd.yml) escucha la finalización de CI Pipeline. Solo ejecuta el job tras éxito de un **push a main del mismo repositorio**. No despliega ejecuciones fallidas, canceladas ni de PR.
+4. Solicitar el despliegue por POST al hook con el parámetro ref del SHA verificado. Descartar el cuerpo y los errores de curl para evitar revelar la URL. Solo aceptar HTTP 200 o 202. [Documentación de Render](https://render.com/docs/deploy-hooks).
+5. Consultar GET /api/v1/estado sin token hasta obtener HTTP 200, con 30 intentos y 20 segundos entre fallos. Cada petición tiene límites de conexión y duración. Si nunca responde 200, el job falla. Límite total del job: 20 minutos.
+6. Serializar las ejecuciones con un grupo de concurrencia sin cancelar despliegues en curso.
 
-La URL de conexión entregada por el proveedor debe adaptarse al formato JDBC. Para una base llamada `agrovalle_staging`, usar `jdbc:postgresql://<host>:5432/agrovalle_staging?sslmode=require` en `SPRING_DATASOURCE_URL`, con el host real del servicio. El usuario y la contraseña se configuran en sus variables correspondientes.
+```mermaid
+flowchart LR
+    M[Push a main] --> CI[CI Pipeline: Maven Verify]
+    CI -->|Éxito| CD[CD Production]
+    CI -->|Fallo o cancelación| FIN[Sin despliegue]
+    CD -->|RENDER_DEPLOY_HOOK_URL y ref SHA| R[Render: Docker]
+    R --> DB[(Neon: agrovalle_prod)]
+    CD -->|GET /api/v1/estado con reintentos| R
+```
 
-Configurar explícitamente `JWT_SECRET` en Render. Si se omite, la aplicación utiliza la clave de desarrollo incluida por defecto en `application.properties` y puede arrancar con ella. Antes de habilitar staging, comprobar que la variable del entorno contiene una clave propia.
+## Configuración de producción
+
+Render recibe SPRING_PROFILES_ACTIVE=prod, SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD y JWT_SECRET. El perfil utiliza PORT, con 8080 como alternativa. La URL de Neon debe ser JDBC: jdbc:postgresql://<host>:5432/agrovalle_prod?sslmode=require, con usuario y contraseña separados.
+
+JWT_SECRET es obligatorio en el perfil de producción y debe ser propio del entorno. Flyway crea el esquema y Hibernate lo valida según application.properties. No usar ddl-auto=update. GitHub Actions solo necesita el hook; las credenciales de PostgreSQL permanecen en Render.
 
 ## Consecuencias y comprobación
 
-Cada despliegue se puede asociar con una ejecución de CI y un commit. A cambio, el equipo mantiene la imagen, las credenciales y el esquema de staging, y depende de la disponibilidad del PaaS y de PostgreSQL.
+- El CD depende del CI y solicita el mismo commit verificado. No hace checkout ni ejecuta código de PR con acceso al secreto.
+- La aceptación del hook no confirma que terminó el despliegue. El endpoint comprueba vivacidad, no PostgreSQL ni la versión desplegada. Una versión anterior puede responder 200 mientras se construye la nueva. En [T09-TEC](https://github.com/Angel-uniajc/AgrovalleConnect/issues/254), verificar además que Render muestra Live con el SHA esperado y guardar evidencia del arranque y de Flyway.
+- Los reintentos permiten esperar la reactivación del servicio gratuito, pero tienen un plazo finito.
+- workflow_run requiere que el workflow esté en la rama predeterminada (main). El PR hacia develop no acredita un despliegue real: el primer CD se verifica durante la release T09-TEC.
+- Antes de cerrar T08, confirmar la presencia del secreto sin mostrar su valor, CI verde y revisión de Sebastián. Registrar el primer CD y el HTTP 200 al publicar la release.
 
-Si se elige el plan gratuito de Render, el servicio web se suspende tras 15 minutos sin tráfico y la siguiente petición espera su reactivación. PostgreSQL gratuito expira a los 30 días y queda inaccesible. Después hay 14 días de gracia para pasar a un plan de pago antes de que se borren la base y sus datos. Estas condiciones afectan la disponibilidad para demostraciones y la conservación de los datos de prueba. [Límites del plan gratuito de Render](https://render.com/docs/free)
-
-Para confirmar la puesta en servicio, registrar la ejecución de Maven Verify, el SHA desplegado en Render y una consulta autenticada a `GET /api/v1/productos` que devuelva una oferta de prueba conocida de `agrovalle_staging`. Verificar en PostgreSQL que la sesión del backend usa SSL. El acuse de recibo del hook solo acredita el inicio o encolado del despliegue. [Diagrama de staging](../architecture/diagramas-uml.md#7-despliegue-de-staging)
+El [ADR-002](ADR-002-estrategia-despliegue-produccion.md) conserva una propuesta anterior por tag. Para TEC-S5 prevalece este acuerdo: **push a main → CI exitoso → CD**. El tag identifica la release y no dispara este workflow.
