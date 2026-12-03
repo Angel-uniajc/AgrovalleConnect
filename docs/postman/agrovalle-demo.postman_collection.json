@@ -1,0 +1,598 @@
+{
+  "info": {
+    "name": "AgroValle Connect · Demo de sustentación",
+    "description": "Recorrido de la demo en el orden de la sustentación (T10-TEC #255). Ejecuta la carpeta completa con el Collection Runner: cada petición guarda en variables lo que necesita la siguiente. Antes de correrla contra una base que no es nueva (por ejemplo, producción), ajusta baseUrl y categoriaId; las peticiones 04 y 05 avisan si categoriaId no corresponde a Frutas.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 · Estado del servicio (público)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/estado",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "estado"
+          ]
+        },
+        "description": "T04-TEC. Comprueba que la API responde antes de empezar la demo. No necesita token. El campo commit trae el SHA desplegado en Render (vacío en local).",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 200 OK\", () => pm.response.to.have.status(200));",
+              "const cuerpo = pm.response.json();",
+              "pm.test(\"El servicio está UP\", () => {",
+              "    pm.expect(cuerpo.estado).to.eql(\"UP\");",
+              "    pm.expect(cuerpo.servicio).to.eql(\"agrovalle-connect\");",
+              "});",
+              "pm.test(\"Informa el commit desplegado (vacío en local)\", () => {",
+              "    pm.expect(cuerpo).to.have.property(\"commit\");",
+              "    pm.expect(cuerpo.commit).to.be.a(\"string\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 · Registro de agricultor (HU-01)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "register"
+          ]
+        },
+        "description": "Crea un agricultor nuevo. El script previo genera un correo y una cédula distintos en cada corrida para evitar el 409 por duplicado.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Ana Agricultora Demo\",\n  \"ubicacion_valle\": \"Palmira\",\n  \"cedula\": \"{{cedulaAgricultor}}\",\n  \"correo\": \"{{correoAgricultor}}\",\n  \"password\": \"{{password}}\",\n  \"rol\": \"AGRICULTOR\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Sufijo único por corrida: últimos 8 dígitos de la hora actual en milisegundos",
+              "const sufijo = Date.now().toString().slice(-8);",
+              "pm.collectionVariables.set(\"cedulaAgricultor\", sufijo);",
+              "pm.collectionVariables.set(\"documentoComprador\", \"9\" + sufijo);",
+              "pm.collectionVariables.set(\"correoAgricultor\", \"agricultor.\" + sufijo + \"@demo.co\");",
+              "pm.collectionVariables.set(\"correoComprador\", \"comprador.\" + sufijo + \"@demo.co\");",
+              "// Fecha de cosecha = mañana (aaaa-mm-dd). Mañana evita el 400 si el servidor está en otra zona horaria",
+              "const manana = new Date(Date.now() + 24 * 60 * 60 * 1000);",
+              "const fecha = manana.getFullYear() + \"-\" + String(manana.getMonth() + 1).padStart(2, \"0\")",
+              "    + \"-\" + String(manana.getDate()).padStart(2, \"0\");",
+              "pm.collectionVariables.set(\"fechaCosecha\", fecha);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 201 Created\", () => pm.response.to.have.status(201));",
+              "pm.test(\"No expone la contraseña\", () => {",
+              "    pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get(\"password\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 · Login de agricultor (HU-16)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Inicia sesión con el agricultor recién creado y guarda el JWT en la variable tokenAgricultor.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{correoAgricultor}}\",\n  \"password\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 200 OK\", () => pm.response.to.have.status(200));",
+              "const cuerpo = pm.response.json();",
+              "pm.test(\"Devuelve un token Bearer\", () => {",
+              "    pm.expect(cuerpo.token).to.be.a(\"string\").and.not.empty;",
+              "    pm.expect(cuerpo.tipo).to.eql(\"Bearer\");",
+              "});",
+              "pm.collectionVariables.set(\"tokenAgricultor\", cuerpo.token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 · Registro de finca en Palmira (HU-14)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/fincas",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "fincas"
+          ]
+        },
+        "description": "El agricultor registra su finca. Municipios permitidos: Dagua, Palmira y Buga. Guarda el id en fincaId.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Finca La Esperanza\",\n  \"municipio\": \"Palmira\",\n  \"vereda\": \"Rozo\",\n  \"area_hectareas\": 4.5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{tokenAgricultor}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 201 Created\", () => pm.response.to.have.status(201));",
+              "const cuerpo = pm.response.json();",
+              "pm.test(\"La finca quedó en Palmira\", () => pm.expect(cuerpo.municipio).to.eql(\"Palmira\"));",
+              "pm.collectionVariables.set(\"fincaId\", cuerpo.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 · Publicación de cosecha (HU-02)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/productos",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "productos"
+          ]
+        },
+        "description": "Publica una cosecha en la finca anterior con la categoría de la variable categoriaId. En una base recién creada Frutas tiene el ID 1; en una base existente consulta el ID real (README, sección Demo con Postman). Guarda el id en productoId.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"finca_id\": {{fincaId}},\n  \"categoria_id\": {{categoriaId}},\n  \"tipo\": \"Mango Tommy\",\n  \"cantidad\": 100,\n  \"precio_unitario\": 2500,\n  \"fecha_cosecha\": \"{{fechaCosecha}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{tokenAgricultor}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"La categoría configurada existe en esta base\", () => {",
+              "    const categoriaInvalida = pm.response.code === 400 && pm.response.text().includes(\"Categoría inválida\");",
+              "    pm.expect(categoriaInvalida, \"categoriaId = \" + pm.collectionVariables.get(\"categoriaId\")",
+              "        + \" no existe en esta base. Consulta el ID de \" + pm.collectionVariables.get(\"categoriaNombre\")",
+              "        + \" (README, sección Demo con Postman) y cámbialo en las variables de la colección\").to.be.false;",
+              "});",
+              "pm.test(\"Responde 201 Created\", () => pm.response.to.have.status(201));",
+              "const cuerpo = pm.response.json();",
+              "pm.test(\"Devuelve el ID de la cosecha\", () => pm.expect(cuerpo.id).to.be.a(\"number\"));",
+              "pm.collectionVariables.set(\"productoId\", cuerpo.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 · Catálogo filtrado por municipio (HU-04)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/productos?municipio=Palmira",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "productos"
+          ],
+          "query": [
+            {
+              "key": "municipio",
+              "value": "Palmira"
+            }
+          ]
+        },
+        "description": "Consulta el catálogo con ?municipio=Palmira. Cualquier usuario autenticado puede consultarlo; aquí se usa el token del agricultor.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{tokenAgricultor}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 200 OK\", () => pm.response.to.have.status(200));",
+              "const ofertas = pm.response.json();",
+              "pm.test(\"Todas las ofertas son de Palmira\", () => {",
+              "    pm.expect(ofertas).to.be.an(\"array\");",
+              "    ofertas.forEach(oferta => pm.expect(oferta.municipio).to.eql(\"Palmira\"));",
+              "});",
+              "const publicada = ofertas.find(oferta => oferta.id === Number(pm.collectionVariables.get(\"productoId\")));",
+              "pm.test(\"Aparece la cosecha recién publicada\", () => pm.expect(publicada).to.be.an(\"object\"));",
+              "pm.test(\"La cosecha quedó en la categoría esperada\", () => {",
+              "    const esperada = pm.collectionVariables.get(\"categoriaNombre\");",
+              "    pm.expect((publicada || {}).categoria, \"categoriaId = \" + pm.collectionVariables.get(\"categoriaId\")",
+              "        + \" corresponde a otra categoría en esta base. Consulta el ID de \" + esperada",
+              "        + \" (README, sección Demo con Postman)\").to.eql(esperada);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 · Registro de comprador (HU-17)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "register"
+          ]
+        },
+        "description": "Crea un comprador tipo restaurante. Usa el correo y el documento generados en la petición 01.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Restaurante El Sabor Demo\",\n  \"correo\": \"{{correoComprador}}\",\n  \"password\": \"{{password}}\",\n  \"rol\": \"COMPRADOR\",\n  \"tipo_comprador\": \"restaurante\",\n  \"documento\": \"{{documentoComprador}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 201 Created\", () => pm.response.to.have.status(201));",
+              "const cuerpo = pm.response.json();",
+              "pm.test(\"Queda como COMPRADOR tipo RESTAURANTE\", () => {",
+              "    pm.expect(cuerpo.rol).to.eql(\"COMPRADOR\");",
+              "    pm.expect(cuerpo.tipo_comprador).to.eql(\"RESTAURANTE\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 · Login de comprador (HU-16)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Inicia sesión con el comprador y guarda el JWT en la variable tokenComprador.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{correoComprador}}\",\n  \"password\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 200 OK\", () => pm.response.to.have.status(200));",
+              "const cuerpo = pm.response.json();",
+              "pm.test(\"Devuelve un token Bearer\", () => pm.expect(cuerpo.token).to.be.a(\"string\").and.not.empty);",
+              "pm.collectionVariables.set(\"tokenComprador\", cuerpo.token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 · Pedido con flete (HU-12 y HU-08)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/pedidos",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "pedidos"
+          ]
+        },
+        "description": "El comprador pide 10 unidades de la cosecha. Palmira tiene flete fijo de $10.000, por eso total = subtotal + 10000.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"items\": [\n    {\n      \"id_producto\": {{productoId}},\n      \"cantidad\": 10\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{tokenComprador}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Responde 201 Created\", () => pm.response.to.have.status(201));",
+              "const pedido = pm.response.json();",
+              "pm.test(\"Queda pendiente de pago\", () => pm.expect(pedido.estado).to.eql(\"PENDIENTE_PAGO\"));",
+              "pm.test(\"Cobra el flete de Palmira ($10.000)\", () => pm.expect(Number(pedido.costo_flete)).to.eql(10000));",
+              "pm.test(\"total = subtotal + costo_flete\", () => {",
+              "    pm.expect(Number(pedido.total)).to.eql(Number(pedido.subtotal) + Number(pedido.costo_flete));",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string",
+      "description": "Local por defecto. Para producción, crea un entorno de Postman con la URL pública."
+    },
+    {
+      "key": "password",
+      "value": "Demo123*",
+      "type": "string",
+      "description": "Cumple la política: mayúscula, minúscula, número y símbolo."
+    },
+    {
+      "key": "categoriaId",
+      "value": "1",
+      "type": "string",
+      "description": "ID de la categoría de la cosecha. 1 = Frutas solo en una base recién creada; en una base existente consulta el ID real (README, sección Demo con Postman)."
+    },
+    {
+      "key": "categoriaNombre",
+      "value": "Frutas",
+      "type": "string",
+      "description": "Nombre de la categoría que debe tener categoriaId. La petición 05 lo comprueba."
+    },
+    {
+      "key": "correoAgricultor",
+      "value": "",
+      "type": "string",
+      "description": "Se llena solo en la petición 01."
+    },
+    {
+      "key": "cedulaAgricultor",
+      "value": "",
+      "type": "string",
+      "description": "Se llena solo en la petición 01."
+    },
+    {
+      "key": "correoComprador",
+      "value": "",
+      "type": "string",
+      "description": "Se llena solo en la petición 01."
+    },
+    {
+      "key": "documentoComprador",
+      "value": "",
+      "type": "string",
+      "description": "Se llena solo en la petición 01."
+    },
+    {
+      "key": "fechaCosecha",
+      "value": "",
+      "type": "string",
+      "description": "Se llena sola en la petición 01 (mañana)."
+    },
+    {
+      "key": "tokenAgricultor",
+      "value": "",
+      "type": "string",
+      "description": "Se llena sola en la petición 02."
+    },
+    {
+      "key": "fincaId",
+      "value": "",
+      "type": "string",
+      "description": "Se llena sola en la petición 03."
+    },
+    {
+      "key": "productoId",
+      "value": "",
+      "type": "string",
+      "description": "Se llena sola en la petición 04."
+    },
+    {
+      "key": "tokenComprador",
+      "value": "",
+      "type": "string",
+      "description": "Se llena sola en la petición 07."
+    }
+  ]
+}
