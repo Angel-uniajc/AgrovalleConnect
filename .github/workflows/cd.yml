@@ -1,0 +1,76 @@
+name: CD Production
+
+on:
+  workflow_run:
+    workflows: [CI Pipeline]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: produccion-render
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Desplegar y verificar producción
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Solicitar despliegue del commit verificado
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo '::error::Falta configurar RENDER_DEPLOY_HOOK_URL.'
+            exit 1
+          fi
+          # No imprimir la URL ni la respuesta del hook.
+          separator='?'
+          if [[ "$DEPLOY_HOOK" == *'?'* ]]; then separator='&'; fi
+          if ! code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --connect-timeout 15 --max-time 60 --request POST \
+            "${DEPLOY_HOOK}${separator}ref=${VERIFIED_SHA}" 2>/dev/null); then
+            echo '::error::No se pudo contactar el hook de Render.'
+            exit 1
+          fi
+          if [[ "$code" != '200' && "$code" != '202' ]]; then
+            echo "::error::Render rechazó la solicitud (HTTP ${code})."
+            exit 1
+          fi
+          echo "Render aceptó el despliegue del commit ${VERIFIED_SHA}."
+
+      - name: Verificar HTTP 200 y commit en producción
+        env:
+          HEALTH_URL: https://agrovalle-connect-pjww.onrender.com/api/v1/estado
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file=$(mktemp)
+          trap 'rm -f "$response_file"' EXIT
+          for attempt in $(seq 1 40); do
+            code=$(curl --silent --output "$response_file" --write-out '%{http_code}' \
+              --connect-timeout 10 --max-time 15 "$HEALTH_URL") || code='000'
+            deployed_sha=''
+            if [ "$code" = '200' ]; then
+              deployed_sha=$(jq -r '.commit // empty' "$response_file" 2>/dev/null) || deployed_sha=''
+            fi
+            if [ "$code" = '200' ] && [ "$deployed_sha" = "$VERIFIED_SHA" ]; then
+              echo "Producción responde HTTP 200 con el commit verificado ${VERIFIED_SHA}."
+              exit 0
+            fi
+            echo "Intento ${attempt}/40: HTTP ${code}; esperando el commit verificado."
+            if [ "$attempt" -lt 40 ]; then sleep 20; fi
+          done
+          echo '::error::Producción no respondió HTTP 200 con el commit esperado dentro del plazo.'
+          exit 1
