@@ -257,7 +257,16 @@ La colección [`docs/postman/agrovalle-demo.postman_collection.json`](docs/postm
 2. Con la API levantada, abre la colección → **Run** → **Run AgroValle Connect · Demo de sustentación**.
 3. Para probar contra producción, cambia la variable `baseUrl` de la colección (o crea un entorno con esa variable).
 
-Cada corrida genera correos y documentos nuevos, y guarda los tokens del login en `tokenAgricultor` y `tokenComprador`. El valor `categoriaId = 1` corresponde a Frutas en una base recién creada.
+Cada corrida genera correos y documentos nuevos, y guarda los tokens del login en `tokenAgricultor` y `tokenComprador`.
+
+### ID de la categoría (`categoriaId`)
+
+La cosecha de la demo se publica en Frutas. La API recibe la categoría por su ID, y Frutas tiene el ID 1 solo en una base recién creada: el cargador inserta las categorías únicamente cuando la tabla está vacía. Antes de correr la colección contra una base existente, como producción, consulta el ID real:
+
+- **Local (Docker):** `docker exec -it agrovalle-db psql -U agro -d agrovalle -c "SELECT id, nombre FROM categoria ORDER BY id;"`
+- **Producción (Neon):** en la consola de Neon, abre el proyecto → **SQL Editor** → base `agrovalle_prod` y ejecuta `SELECT id, nombre FROM categoria ORDER BY id;`
+
+Copia el ID de Frutas en la variable `categoriaId` de la colección (colección → pestaña **Variables** → **Current value**) y guarda. Si el ID no existe, la petición 04 falla con el mensaje `categoriaId = … no existe en esta base`. Si existe pero es de otra categoría, la petición 05 falla con `categoriaId = … corresponde a otra categoría`.
 
 ## Convención de Commits
 

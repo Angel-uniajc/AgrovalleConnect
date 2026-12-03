@@ -97,7 +97,7 @@ Cada requisito usa la forma «el sistema deberá». La columna *Origen* enlaza c
 
 | ID | Requisito | Origen | Verificación |
 |---|---|---|---|
-| SYS-OPE-01 | El sistema deberá responder `GET /api/v1/estado` sin token con `200 OK` y `{"estado":"UP","servicio":"agrovalle-connect"}`. | T04-TEC #249 | `EstadoControllerIntegrationTest` |
+| SYS-OPE-01 | El sistema deberá responder `GET /api/v1/estado` sin token con `200 OK` y los campos `estado` (`"UP"`), `servicio` (`"agrovalle-connect"`) y `commit`. `commit` es el SHA del despliegue que Render entrega en `RENDER_GIT_COMMIT` y permite verificar qué versión llegó a producción; cuando la variable no existe, como en local, es una cadena vacía. | T04-TEC #249, T08-TEC | `EstadoControllerIntegrationTest` |
 
 ## 4. Requisitos de interfaz
 
@@ -114,6 +114,10 @@ Cada requisito usa la forma «el sistema deberá». La columna *Origen* enlaza c
 
 Todas las rutas protegidas responden `401` sin token válido y `403` con un rol no permitido. El recorrido completo está en la [colección de Postman de la demo](../postman/agrovalle-demo.postman_collection.json).
 
+### 4.1 ID de categoría en la colección
+
+`POST /api/v1/productos` recibe la categoría por su ID, y la API no tiene un endpoint para listar categorías. `CargadorCategorias` inserta Frutas, Hortalizas, Granos y Tubérculos solo si la tabla `categoria` está vacía, así que Frutas tiene el ID 1 únicamente en una base recién creada. En una base existente, como producción, el ID se consulta con `SELECT id, nombre FROM categoria ORDER BY id;` y se copia en la variable `categoriaId` de la colección. El procedimiento está en la sección [Demo con Postman del README](../../README.md#demo-con-postman). La colección no depende de ese número sin verificarlo: la petición 04 falla con un mensaje explícito si el ID no existe, y la petición 05 falla si la cosecha quedó en una categoría distinta de `categoriaNombre` (Frutas).
+
 ## 5. Requisitos no funcionales (ISO/IEC 25010)
 
 | ID | Característica | Requisito | Verificación |
@@ -124,7 +128,7 @@ Todas las rutas protegidas responden `401` sin token válido y `403` con un rol 
 | RNF-FIA-01 | Fiabilidad · integridad | El sistema deberá crear usuario y perfil, y pedido y reserva de stock, cada uno en una única transacción. | Inspección de `@Transactional` en los servicios |
 | RNF-MAN-01 | Mantenibilidad · capacidad de prueba | El código deberá mantener al menos 60 % de cobertura de instrucciones y ramas. | JaCoCo en `./mvnw verify` |
 | RNF-MAN-02 | Mantenibilidad · modificabilidad | Una nueva tarifa de flete deberá agregarse como una estrategia nueva (patrón Strategy) sin modificar `PedidoService`. | Inspección de `service/flete/` |
-| RNF-USA-01 | Usabilidad · capacidad de aprendizaje | Un integrante nuevo deberá poder recorrer el flujo principal importando la colección de Postman y ejecutándola sin editar más que `baseUrl`. | Ejecución de la colección |
+| RNF-USA-01 | Usabilidad · capacidad de aprendizaje | Un integrante nuevo deberá poder recorrer el flujo principal importando la colección de Postman y ajustando solo `baseUrl` y, en una base que no es nueva, `categoriaId` (sección 4.1). | Ejecución de la colección |
 
 El tiempo máximo de respuesta queda por acordar: no hay todavía un umbral ni pruebas de rendimiento.
 

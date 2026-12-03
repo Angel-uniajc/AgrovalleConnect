@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "AgroValle Connect · Demo de sustentación",
-    "description": "Recorrido de la demo en el orden de la sustentación (T10-TEC #255). Ejecuta la carpeta completa con el Collection Runner: cada petición guarda en variables lo que necesita la siguiente.",
+    "description": "Recorrido de la demo en el orden de la sustentación (T10-TEC #255). Ejecuta la carpeta completa con el Collection Runner: cada petición guarda en variables lo que necesita la siguiente. Antes de correrla contra una base que no es nueva (por ejemplo, producción), ajusta baseUrl y categoriaId; las peticiones 04 y 05 avisan si categoriaId no corresponde a Frutas.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -21,7 +21,7 @@
             "estado"
           ]
         },
-        "description": "T04-TEC. Comprueba que la API responde antes de empezar la demo. No necesita token.",
+        "description": "T04-TEC. Comprueba que la API responde antes de empezar la demo. No necesita token. El campo commit trae el SHA desplegado en Render (vacío en local).",
         "auth": {
           "type": "noauth"
         }
@@ -33,10 +33,14 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Responde 200 OK\", () => pm.response.to.have.status(200));",
+              "const cuerpo = pm.response.json();",
               "pm.test(\"El servicio está UP\", () => {",
-              "    const cuerpo = pm.response.json();",
               "    pm.expect(cuerpo.estado).to.eql(\"UP\");",
               "    pm.expect(cuerpo.servicio).to.eql(\"agrovalle-connect\");",
+              "});",
+              "pm.test(\"Informa el commit desplegado (vacío en local)\", () => {",
+              "    pm.expect(cuerpo).to.have.property(\"commit\");",
+              "    pm.expect(cuerpo.commit).to.be.a(\"string\");",
               "});"
             ]
           }
@@ -245,7 +249,7 @@
             "productos"
           ]
         },
-        "description": "Publica una cosecha en la finca anterior. categoria_id 1 = Frutas en una base recién creada (CargadorCategorias). Guarda el id en productoId.",
+        "description": "Publica una cosecha en la finca anterior con la categoría de la variable categoriaId. En una base recién creada Frutas tiene el ID 1; en una base existente consulta el ID real (README, sección Demo con Postman). Guarda el id en productoId.",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"finca_id\": {{fincaId}},\n  \"categoria_id\": {{categoriaId}},\n  \"tipo\": \"Mango Tommy\",\n  \"cantidad\": 100,\n  \"precio_unitario\": 2500,\n  \"fecha_cosecha\": \"{{fechaCosecha}}\"\n}",
@@ -272,6 +276,12 @@
           "script": {
             "type": "text/javascript",
             "exec": [
+              "pm.test(\"La categoría configurada existe en esta base\", () => {",
+              "    const categoriaInvalida = pm.response.code === 400 && pm.response.text().includes(\"Categoría inválida\");",
+              "    pm.expect(categoriaInvalida, \"categoriaId = \" + pm.collectionVariables.get(\"categoriaId\")",
+              "        + \" no existe en esta base. Consulta el ID de \" + pm.collectionVariables.get(\"categoriaNombre\")",
+              "        + \" (README, sección Demo con Postman) y cámbialo en las variables de la colección\").to.be.false;",
+              "});",
               "pm.test(\"Responde 201 Created\", () => pm.response.to.have.status(201));",
               "const cuerpo = pm.response.json();",
               "pm.test(\"Devuelve el ID de la cosecha\", () => pm.expect(cuerpo.id).to.be.a(\"number\"));",
@@ -327,9 +337,13 @@
               "    pm.expect(ofertas).to.be.an(\"array\");",
               "    ofertas.forEach(oferta => pm.expect(oferta.municipio).to.eql(\"Palmira\"));",
               "});",
-              "pm.test(\"Aparece la cosecha recién publicada\", () => {",
-              "    const id = Number(pm.collectionVariables.get(\"productoId\"));",
-              "    pm.expect(ofertas.map(oferta => oferta.id)).to.include(id);",
+              "const publicada = ofertas.find(oferta => oferta.id === Number(pm.collectionVariables.get(\"productoId\")));",
+              "pm.test(\"Aparece la cosecha recién publicada\", () => pm.expect(publicada).to.be.an(\"object\"));",
+              "pm.test(\"La cosecha quedó en la categoría esperada\", () => {",
+              "    const esperada = pm.collectionVariables.get(\"categoriaNombre\");",
+              "    pm.expect((publicada || {}).categoria, \"categoriaId = \" + pm.collectionVariables.get(\"categoriaId\")",
+              "        + \" corresponde a otra categoría en esta base. Consulta el ID de \" + esperada",
+              "        + \" (README, sección Demo con Postman)\").to.eql(esperada);",
               "});"
             ]
           }
@@ -518,7 +532,13 @@
       "key": "categoriaId",
       "value": "1",
       "type": "string",
-      "description": "1 = Frutas en una base recién creada."
+      "description": "ID de la categoría de la cosecha. 1 = Frutas solo en una base recién creada; en una base existente consulta el ID real (README, sección Demo con Postman)."
+    },
+    {
+      "key": "categoriaNombre",
+      "value": "Frutas",
+      "type": "string",
+      "description": "Nombre de la categoría que debe tener categoriaId. La petición 05 lo comprueba."
     },
     {
       "key": "correoAgricultor",
