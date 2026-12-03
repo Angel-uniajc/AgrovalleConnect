@@ -1,4 +1,5 @@
 [![CI Pipeline](https://github.com/Angel-uniajc/AgrovalleConnect/actions/workflows/ci.yml/badge.svg)](https://github.com/Angel-uniajc/AgrovalleConnect/actions/workflows/ci.yml)
+[![CD Production](https://github.com/Angel-uniajc/AgrovalleConnect/actions/workflows/cd.yml/badge.svg)](https://github.com/Angel-uniajc/AgrovalleConnect/actions/workflows/cd.yml)
 ![Java](https://img.shields.io/badge/Java-25-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.x-brightgreen)
 
@@ -8,7 +9,7 @@ Plataforma web que conecta directamente a los productores agrícolas del Valle d
 
 **Ingeniería de Software II** · Institución Universitaria Antonio José Camacho · Docente: Paola Andrea Bedoya Toro · Periodo 2-2026
 
-**Versión actual en `main`:** `0.3.0` (sprints 1 a 4). El despliegue continuo a staging está en diseño ([ADR-001](docs/architecture-decisions/ADR-001-despliegue-staging-paas.md)) y todavía no está en servicio.
+**Versión actual en `main`:** `0.3.0` (sprints 1 a 4 y despliegue continuo). **Producción:** [agrovalle-connect-pjww.onrender.com/api/v1/estado](https://agrovalle-connect-pjww.onrender.com/api/v1/estado), desplegada automáticamente desde `main` ([ADR-001](docs/architecture-decisions/ADR-001-despliegue-staging-paas.md)).
 
 ## Declaración de Visión del Producto
 
